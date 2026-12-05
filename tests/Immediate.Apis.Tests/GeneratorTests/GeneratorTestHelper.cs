@@ -13,6 +13,17 @@ public static class GeneratorTestHelper
 	public static GeneratorDriverRunResult RunGenerator(
 		[StringSyntax("c#-test")] string source,
 		params ReadOnlySpan<string> skippedSteps
+	) => RunGenerator(source, skippedSteps, expectedDiagnosticId: null);
+
+	public static Diagnostic RunGeneratorWithDiagnostic(
+		[StringSyntax("c#-test")] string source,
+		string expectedDiagnosticId
+	) => Assert.Single(RunGenerator(source, [], expectedDiagnosticId).Diagnostics);
+
+	private static GeneratorDriverRunResult RunGenerator(
+		string source,
+		ReadOnlySpan<string> skippedSteps,
+		string? expectedDiagnosticId
 	)
 	{
 		var options = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest);
@@ -47,17 +58,18 @@ public static class GeneratorTestHelper
 			driverOptions: new GeneratorDriverOptions(default, trackIncrementalGeneratorSteps: true)
 		);
 
-		driver = RunGenerator(driver, compilation);
+		driver = RunGenerator(driver, compilation, expectedDiagnosticId);
 		var result = driver.GetRunResult();
 
-		VerifyIncrementality(driver, compilation, options, skippedSteps);
+		VerifyIncrementality(driver, compilation, options, skippedSteps, expectedDiagnosticId);
 
 		return result;
 	}
 
 	private static GeneratorDriver RunGenerator(
 		GeneratorDriver driver,
-		Compilation compilation
+		Compilation compilation,
+		string? expectedDiagnosticId
 	)
 	{
 		driver = driver
@@ -74,7 +86,10 @@ public static class GeneratorTestHelper
 				.Where(d => d.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning)
 		);
 
-		Assert.Empty(diagnostics);
+		if (expectedDiagnosticId is null)
+			Assert.Empty(diagnostics);
+		else
+			Assert.Equal(expectedDiagnosticId, Assert.Single(diagnostics).Id);
 		return driver;
 	}
 
@@ -82,7 +97,8 @@ public static class GeneratorTestHelper
 		GeneratorDriver driver,
 		Compilation compilation,
 		CSharpParseOptions options,
-		ReadOnlySpan<string> skippedSteps
+		ReadOnlySpan<string> skippedSteps,
+		string? expectedDiagnosticId
 	)
 	{
 		var clone = compilation.Clone().AddSyntaxTrees(
@@ -93,7 +109,7 @@ public static class GeneratorTestHelper
 			)
 		);
 
-		driver = RunGenerator(driver, clone);
+		driver = RunGenerator(driver, clone, expectedDiagnosticId);
 
 		if (
 			driver.GetRunResult() is not

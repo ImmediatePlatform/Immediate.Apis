@@ -8,16 +8,20 @@ public sealed partial class ImmediateApisGenerator
 	private static void RenderEndpoint(
 		SourceProductionContext context,
 		Method method,
-		Template template
+		Template template,
+		Template compiledEndpointTemplate
 	)
 	{
 		var token = context.CancellationToken;
 		token.ThrowIfCancellationRequested();
+		if (method.RequestDelegateError is { } error)
+			context.ReportDiagnostic(Diagnostic.Create(s_unsupportedCompiledEndpoint, error.Location, method.Class.Name, error.Reason));
 
 		var source = template.Render(new
 		{
 			Method = method,
 			Version = ThisAssembly.InformationalVersion,
+			CompiledMethods = method.CompiledEndpoint is not null ? compiledEndpointTemplate.Render(method) : null,
 		});
 
 		token.ThrowIfCancellationRequested();

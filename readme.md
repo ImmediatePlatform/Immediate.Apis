@@ -51,6 +51,22 @@ By default, this is the short form of the assembly name. For example:
 
 However, this name can be overridden using `[assembly: ImmediateAssemblyIdentifier("SomeIdentifier")]`.
 
+### Generating request delegates at compile time
+
+On ASP.NET Core 11 or later, opt in at the assembly level to compile supported endpoints into request delegates.
+
+```cs
+using Immediate.Apis.Shared;
+
+[assembly: GenerateRequestDelegates]
+```
+
+Supported requests are public `[AsParameters]` classes and records that derive directly from `object` and have a public parameterless constructor. Writable properties use explicit route, query, or header bindings and can specify aliases and nullable values. The supported scalars are strings, Booleans, the built-in integer types up to 64 bits, and GUIDs. The endpoint may produce a string, an `IResult`, or no result, including through `TransformResult`.
+
+The generated delegate binds the request and resolves the handler from request services. It passes the request, handler, and cancellation token to endpoint filters. ASP.NET Core still runs route conventions and consumes the parameter and result metadata when building the endpoint.
+
+Other endpoints use the standard runtime mapping. Set `[assembly: GenerateRequestDelegates(RequireAll = true)]` to surface build error `IAPI0015` for endpoints that require that mapping. Use this option when testing a Native AOT publish. JSON results and objects returned by filters require the application's configured JSON type metadata in Native AOT.
+
 ### Customizing the endpoints
 #### AsParameters
 

@@ -1,0 +1,143 @@
+{{~ endpoint = compiled_endpoint ~}}
+		private static global::Microsoft.AspNetCore.Http.RequestDelegateMetadataResult __PopulateCompiledMetadata(
+			global::System.Reflection.MethodInfo methodInfo,
+			global::Microsoft.AspNetCore.Http.RequestDelegateFactoryOptions? options)
+		{
+			var builder = options!.EndpointBuilder!;
+			var parameters = methodInfo.GetParameters();
+			{{~ for parameter in endpoint.request.parameters ~}}
+			builder.Metadata.Add(new global::Immediate.Apis.Generated.RequestDelegateSupport.ParameterBindingMetadata(
+				nameof({{ parameter_type_doc }}.@{{ parameter.name }}),
+				new global::Immediate.Apis.Generated.RequestDelegateSupport.PropertyAsParameterInfo(
+					{{ parameter.is_optional }}, typeof({{ parameter_type_doc }}).GetProperty(nameof({{ parameter_type_doc }}.@{{ parameter.name }}))!),
+				hasTryParse: {{ !parameter.is_string }}, isOptional: {{ parameter.is_optional }}));
+			{{~ end ~}}
+			builder.Metadata.Add(new global::Immediate.Apis.Generated.RequestDelegateSupport.ParameterBindingMetadata("handler", parameters[1]));
+			builder.Metadata.Add(new global::Immediate.Apis.Generated.RequestDelegateSupport.ParameterBindingMetadata("token", parameters[2]));
+			{{~ if endpoint.is_text_result ~}}
+			builder.Metadata.Add(new global::Microsoft.AspNetCore.Http.ProducesResponseTypeMetadata(200, typeof(string), ["text/plain"]));
+			{{~ end ~}}
+			{{~ if endpoint.has_request_parameter_metadata ~}}
+			global::Immediate.Apis.Generated.RequestDelegateSupport.PopulateEndpointParameterMetadata<{{ parameter_type_doc }}>(parameters[0], builder);
+			{{~ end ~}}
+			{{~ if endpoint.has_request_metadata ~}}
+			global::Immediate.Apis.Generated.RequestDelegateSupport.PopulateEndpointMetadata<{{ parameter_type_doc }}>(methodInfo, builder);
+			{{~ end ~}}
+			{{~ if endpoint.result_metadata_type ~}}
+			global::Immediate.Apis.Generated.RequestDelegateSupport.PopulateEndpointMetadata<{{ endpoint.result_metadata_type }}>(methodInfo, builder);
+			{{~ end ~}}
+			return new() { EndpointMetadata = [.. builder.Metadata] };
+		}
+
+		private static global::Microsoft.AspNetCore.Http.RequestDelegateResult __CreateCompiledRequestDelegate(
+			global::System.Delegate handler,
+			global::Microsoft.AspNetCore.Http.RequestDelegateFactoryOptions options,
+			global::Microsoft.AspNetCore.Http.RequestDelegateMetadataResult? metadata)
+		{
+			var invoke = (global::System.Func<{{ parameter_type }}, {{ class_full_name }}.Handler, global::System.Threading.CancellationToken, {{ endpoint.handler_return_type }}>)handler;
+			var builder = options.EndpointBuilder!;
+			var throwOnBadRequest = options.ThrowOnBadRequest;
+			{{~ for parameter in endpoint.request.parameters ~}}
+			{{~ if parameter.source == "Route" ~}}
+			if (options.RouteParameterNames is { } routeNames{{ for.index }}
+				&& !global::System.Linq.Enumerable.Contains(routeNames{{ for.index }}, {{ parameter.binding_name }}, global::System.StringComparer.OrdinalIgnoreCase))
+			{
+				throw new global::System.InvalidOperationException("'" + {{ parameter.binding_name }} + "' is not a route parameter.");
+			}
+			{{~ end ~}}
+			{{~ end ~}}
+
+			global::Microsoft.AspNetCore.Http.EndpointFilterDelegate? filter = null;
+			if (builder.FilterFactories.Count > 0)
+			{
+				filter = global::Immediate.Apis.Generated.RequestDelegateSupport.BuildFilters(async context =>
+				{
+					if (context.HttpContext.Response.StatusCode >= 400)
+						return global::Microsoft.AspNetCore.Http.Results.Empty;
+
+					{{~ if endpoint.result_type ~}}
+					return await invoke(
+					{{~ else ~}}
+					await invoke(
+					{{~ end ~}}
+						context.GetArgument<{{ parameter_type }}>(0),
+						context.GetArgument<{{ class_full_name }}.Handler>(1),
+						context.GetArgument<global::System.Threading.CancellationToken>(2));
+					{{~ if !endpoint.result_type ~}}
+					return global::Microsoft.AspNetCore.Http.Results.Empty;
+					{{~ end ~}}
+				}, builder, invoke.Method);
+			}
+
+			return new(Execute, metadata?.EndpointMetadata ?? []);
+
+			async global::System.Threading.Tasks.Task Execute(global::Microsoft.AspNetCore.Http.HttpContext context)
+			{
+				{{~ if endpoint.request.parameters.count > 0 ~}}
+				var bindingFailed = false;
+				{{~ for parameter in endpoint.request.parameters ~}}
+				string? source{{ for.index }} = {{ if parameter.source == "Route" }}(string?)context.Request.RouteValues{{ else if parameter.source == "Header" }}context.Request.Headers{{ else }}context.Request.Query{{ end }}[{{ parameter.binding_name }}];
+				{{ parameter.type }} value{{ for.index }} = default!;
+				if (source{{ for.index }} is { } raw{{ for.index }})
+				{
+					{{~ if parameter.is_string ~}}
+					value{{ for.index }} = raw{{ for.index }};
+					{{~ else ~}}
+					if (global::Immediate.Apis.Generated.RequestDelegateSupport.TryParse<{{ parameter.value_type }}>(raw{{ for.index }}, out var parsed{{ for.index }}))
+					{
+						value{{ for.index }} = parsed{{ for.index }};
+					}
+					else
+					{
+						bindingFailed = true;
+						global::Immediate.Apis.Generated.RequestDelegateSupport.RejectRequest(context, throwOnBadRequest,
+							$"Failed to bind parameter \"{{ parameter.type }} {{ parameter.name }}\" from \"{raw{{ for.index }}}\".");
+					}
+					{{~ end ~}}
+				}
+				{{~ if !parameter.is_optional ~}}
+				else
+				{
+					bindingFailed = true;
+					global::Immediate.Apis.Generated.RequestDelegateSupport.RejectRequest(context, throwOnBadRequest,
+						"Required parameter \"{{ parameter.type }} {{ parameter.name }}\" was not provided from {{ if parameter.source == "Query" }}query string{{ else }}{{ parameter.source | string.downcase }}{{ end }}.");
+				}
+				{{~ end ~}}
+				{{~ end ~}}
+
+				{{~ end ~}}
+				var request = new {{ parameter_type_doc }}
+				{
+					{{~ for parameter in endpoint.request.parameters ~}}
+					@{{ parameter.name }} = value{{ for.index }},
+					{{~ end ~}}
+				};
+				{{~ if endpoint.request.parameters.count > 0 ~}}
+
+				if (bindingFailed && filter is null)
+					return;
+				{{~ end ~}}
+
+				var requestHandler = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions
+					.GetRequiredService<{{ class_full_name }}.Handler>(context.RequestServices);
+
+				if (filter is { } runFilters)
+				{
+					var invocation = global::Microsoft.AspNetCore.Http.EndpointFilterInvocationContext.Create(context, request, requestHandler, context.RequestAborted);
+					if (await runFilters(invocation) is { } result)
+						await global::Immediate.Apis.Generated.RequestDelegateSupport.WriteFilteredResult(context, result);
+					return;
+				}
+
+				{{~ if endpoint.is_text_result ~}}
+				var text = await invoke(request, requestHandler, context.RequestAborted);
+				await global::Immediate.Apis.Generated.RequestDelegateSupport.WriteText(context, text!);
+				{{~ else if endpoint.result_type ~}}
+				var response = (global::Microsoft.AspNetCore.Http.IResult?)await invoke(request, requestHandler, context.RequestAborted)
+					?? throw new global::System.InvalidOperationException("The IResult returned by the endpoint is null.");
+				await response.ExecuteAsync(context);
+				{{~ else ~}}
+				await invoke(request, requestHandler, context.RequestAborted);
+				{{~ end ~}}
+			}
+		}

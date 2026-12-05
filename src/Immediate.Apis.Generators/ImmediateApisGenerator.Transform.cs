@@ -93,8 +93,11 @@ public sealed partial class ImmediateApisGenerator
 		var parameterAttribute = GetParameterAttribute(handleMethod.Parameters[0], mapMethod);
 		var handleMethodAttributes = GetHandleMethodAttributes(handleMethod);
 		var useCustomization = HasCustomizeEndpointMethod(symbol);
-		var useTransformMethod = HasTransformResultMethod(symbol, handleMethod.ReturnType);
+		var transformMethod = GetTransformResultMethod(symbol, handleMethod.ReturnType);
 		var tags = attribute.NamedArguments.GetStringArray("Tags");
+		var (compiledEndpoint, requestDelegateError) = GetCompiledEndpoint(
+			context.SemanticModel.Compilation, symbol, handleMethod, transformMethod, parameterAttribute, mapMethod, httpMethod
+		);
 
 		token.ThrowIfCancellationRequested();
 
@@ -119,8 +122,10 @@ public sealed partial class ImmediateApisGenerator
 			AuthorizePolicies = authorizePolicies.ToEquatableReadOnlyList(),
 
 			UseCustomization = useCustomization,
-			UseTransformMethod = useTransformMethod,
+			UseTransformMethod = transformMethod is not null,
 			HasReturn = handleMethod.ReturnType.IsValueTask1,
+			CompiledEndpoint = compiledEndpoint,
+			RequestDelegateError = requestDelegateError,
 
 			Tags = tags,
 
@@ -208,41 +213,17 @@ public sealed partial class ImmediateApisGenerator
 				}
 			);
 
-	private static bool HasTransformResultMethod(INamedTypeSymbol symbol, ITypeSymbol returnType)
+	private static IMethodSymbol? GetTransformResultMethod(INamedTypeSymbol symbol, ITypeSymbol returnType)
 	{
-		return (
-			returnType is INamedTypeSymbol { IsValueTask1: true, TypeArguments: [{ } returnInnerType] }
-			&& symbol
-				.GetMembers()
-				.OfType<IMethodSymbol>()
-				.Any(m =>
-					m is
-					{
-						Name: "TransformResult",
-						IsStatic: true,
-						DeclaredAccessibility: Accessibility.Internal,
-						ReturnsVoid: false,
-						Parameters: [{ Type: { } paramType }],
-					}
-					&& SymbolEqualityComparer.IncludeNullability.Equals(returnInnerType, paramType)
-				)
-		)
-		|| (
-			returnType is INamedTypeSymbol { IsValueTask: true }
-			&& symbol
-				.GetMembers()
-				.OfType<IMethodSymbol>()
-				.Any(m =>
-					m is
-					{
-						Name: "TransformResult",
-						IsStatic: true,
-						DeclaredAccessibility: Accessibility.Internal,
-						ReturnsVoid: false,
-						Parameters: [],
-					}
-				)
-		);
+		return symbol.GetMembers("TransformResult").OfType<IMethodSymbol>()
+			.FirstOrDefault(method => method is { IsStatic: true, DeclaredAccessibility: Accessibility.Internal, ReturnsVoid: false }
+				&& ((returnType, method.Parameters) switch
+				{
+					(INamedTypeSymbol { IsValueTask: true }, []) => true,
+					(INamedTypeSymbol { IsValueTask1: true, TypeArguments: [{ } resultType] }, [{ Type: { } inputType }]) =>
+						SymbolEqualityComparer.IncludeNullability.Equals(resultType, inputType),
+					_ => false,
+				}));
 	}
 
 	private static Class GetClass(INamedTypeSymbol symbol) =>

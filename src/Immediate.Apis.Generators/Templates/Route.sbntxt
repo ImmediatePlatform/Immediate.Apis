@@ -14,10 +14,10 @@ namespace {{ method.namespace }}
 		internal static void MapEndpoint(global::Microsoft.AspNetCore.Routing.IEndpointRouteBuilder app)
 		{
 			{{~ for route in method.routes ~}}
-			{{ if for.first }}var {{ end }}endpoint = global::Microsoft.AspNetCore.Builder.EndpointRouteBuilderExtensions.{{ method.map_method }}(
+			{{ if for.first }}var {{ end }}endpoint = {{ if method.compiled_endpoint }}global::Microsoft.AspNetCore.Routing.RouteHandlerServices.Map{{ else }}global::Microsoft.AspNetCore.Builder.EndpointRouteBuilderExtensions.{{ method.map_method }}{{ end }}(
 				app,
 				"{{ route }}",
-				{{~ if !string.empty method.http_method ~}}
+				{{~ if !method.compiled_endpoint && !string.empty method.http_method ~}}
 				["{{ method.http_method }}"],
 				{{~ end ~}}
 				{{~ for a in method.attributes ~}}
@@ -37,7 +37,10 @@ namespace {{ method.namespace }}
 					{{~ else if method.has_return ~}}
 					return ret;
 					{{~ end ~}}
-				}
+				}{{ if method.compiled_endpoint }},
+				[{{ method.compiled_endpoint.http_method }}],
+				__PopulateCompiledMetadata,
+				__CreateCompiledRequestDelegate{{ end }}
 			);
 			{{~ if method.allow_anonymous ~}}
 
@@ -64,6 +67,10 @@ namespace {{ method.namespace }}
 
 			{{~ end ~}}
 		}
+		{{~ if compiled_methods ~}}
+
+{{ compiled_methods ~}}
+		{{~ end ~}}
 
 		[global::System.CodeDom.Compiler.GeneratedCodeAttribute("Immediate.Apis", "{{ version }}")]
 		public static global::System.Collections.Generic.IReadOnlyList<string> Routes { get; } =

@@ -36,9 +36,19 @@ public sealed partial class ImmediateApisGenerator : IIncrementalGenerator
 			.WithTrackingName("RootNamespace");
 
 		var perMethodTemplate = Utility.GetTemplate("Route");
+		var compiledEndpointTemplate = Utility.GetTemplate("CompiledEndpoint");
 		context.RegisterSourceOutput(
 			endpoints,
-			(spc, m) => RenderEndpoint(spc, m, perMethodTemplate)
+			(spc, m) => RenderEndpoint(spc, m, perMethodTemplate, compiledEndpointTemplate)
+		);
+		var supportTemplate = Utility.GetTemplate("RequestDelegateSupport");
+		context.RegisterSourceOutput(
+			endpoints.Collect().Select(static (methods, _) => methods.Any(method => method.CompiledEndpoint is not null)),
+			(spc, emit) =>
+			{
+				if (emit)
+					spc.AddSource("IA.RequestDelegateSupport.g.cs", supportTemplate.Render());
+			}
 		);
 
 		var routesByGroup = endpoints

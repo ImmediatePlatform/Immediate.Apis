@@ -50,9 +50,9 @@ public sealed partial class ImmediateApisGenerator
 			(default, requireAll ? new(endpoint.Locations[0], reason) : null);
 
 		if (compilation.GetTypeByMetadataName("Microsoft.AspNetCore.Routing.RouteHandlerServices")
-			is not { ContainingAssembly.Identity.Version.Major: >= 11 })
+			is not { ContainingAssembly.Identity.Version.Major: >= 10 })
 		{
-			return Unsupported("compile-time request delegates require ASP.NET Core 11 or later");
+			return Unsupported("compile-time request delegates require ASP.NET Core 10 or later");
 		}
 
 		var parameter = handleMethod.Parameters[0];

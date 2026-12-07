@@ -53,7 +53,7 @@ However, this name can be overridden using `[assembly: ImmediateAssemblyIdentifi
 
 ### Generating request delegates at compile time
 
-On ASP.NET Core 11 or later, opt in at the assembly level to compile supported endpoints into request delegates.
+On ASP.NET Core 10 or later, opt in at the assembly level to compile supported endpoints into request delegates.
 
 ```cs
 using Immediate.Apis.Shared;

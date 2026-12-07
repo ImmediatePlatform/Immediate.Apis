@@ -8,13 +8,13 @@ public sealed class RequestDelegateTests
 {
 	[Theory]
 	[InlineData(false)]
-#if NET11_0
+#if NET10_0_OR_GREATER
 	[InlineData(true)]
 #endif
 	public async Task SupportedQueryUsesCompiledDelegateWhenEnabled(bool enableGeneration) =>
 		_ = await VerifyIgnoreImmediateHandlers(GenerateSupportedQuery(enableGeneration)).UseParameters(enableGeneration);
 
-#if !NET11_0
+#if !NET10_0_OR_GREATER
 	[Fact]
 	public void OlderAspNetCoreVersionsUseRuntimeDelegatesWhenGenerationIsEnabled()
 	{
